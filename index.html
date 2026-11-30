@@ -484,7 +484,7 @@ const isDept = h => Object.prototype.hasOwnProperty.call(DEPTS, h);
 
 /* التنقل */
 $("#nav").innerHTML = `<a href="#home" data-v="home">الرئيسية</a>` +
-  Object.entries(DEPTS).map(([k,D]) => `<a class="dp" href="#${k}" data-v="${k}" style="--c:${D.col};--cs:${D.soft}">${D.i} ${D.s}</a>`).join("") +
+  Object.entries(DEPTS).map(([k,D]) => `<a class="dp" href="${k === 'md' ? 'media.html' : '#' + k}" data-v="${k}" style="--c:${D.col};--cs:${D.soft}">${D.i} ${D.s}</a>`).join("") +
   `<a class="dp" href="#card" data-v="card" style="--c:#c93b08;--cs:#ffece4">🛑 بطاقة فليغيره</a>` +
   `<a href="#track" data-v="track">طلباتي</a>`;
 $("#nav").addEventListener("click", e => {   // الضغط على زر الإدارة نفسها يفتح نموذجًا جديدًا بعد الإرسال
@@ -495,6 +495,7 @@ let WANT_TAB = "";
 const CARD_THEME = {col:"#c93b08", deep:"#014baa", soft:"#ffece4", glow:"rgba(0,0,0,0)"};
 function route(){
   let h = location.hash.slice(1) || "home"; if (h === "new") h = "home";
+  if (h === "md") { location.replace("media.html"); return; }
   if (h === "admin-cards") { WANT_TAB = "cards"; h = "admin"; }   // رابط الإشعار يفتح تبويب البطاقات
   const d = isDept(h);
   document.querySelectorAll("main>section").forEach(s => s.hidden = s.id !== (d ? "new" : h));
@@ -514,7 +515,7 @@ addEventListener("hashchange", route);
 
 /* الرئيسية: بطاقات الإدارات */
 $("#deptCards").innerHTML = Object.entries(DEPTS).map(([k,D]) =>
-  `<a class="dept" href="#${k}" style="--c:${D.col};--cs:${D.soft}"><span class="big" style="font-size:30px" aria-hidden="true">${D.i}</span><h3>${D.n}</h3><p>${D.d}</p><span class="go">الدخول إلى الإدارة</span></a>`).join("");
+  `<a class="dept" href="${k === 'md' ? 'media.html' : '#' + k}" style="--c:${D.col};--cs:${D.soft}"><span class="big" style="font-size:30px" aria-hidden="true">${D.i}</span><h3>${D.n}</h3><p>${D.d}</p><span class="go">الدخول إلى الإدارة</span></a>`).join("");
 $("#deptCards").insertAdjacentHTML("beforeend", `<a class="dept" href="#card" style="--c:#c93b08;--cs:#ffece4"><span class="big" style="font-size:30px" aria-hidden="true">🛑</span><h3>بطاقة فليغيره</h3><p>نظام Stop Card: ملاحظة بنّاءة تصل إلى أعضاء المجلس التنفيذي ويُجاب عنها.</p><span class="go">اكتب بطاقة</span></a>`);
 
 /* صفحة الإدارة = نموذجها مباشرة */
@@ -584,6 +585,7 @@ const STATUS_HELP = {
 };
 function goSvc(k){
   const d = SV[k].dept; CUR = null;
+  if (d === "md") { location.href = "media.html"; return; }
   if (location.hash === "#" + d) route(); else location.hash = d;
   setTimeout(() => { const r = document.querySelector(`#pick input[value="${k}"]`); if (r) { r.checked = true; renderExtra(); } window.scrollTo(0, 0); }, 80);
 }
@@ -591,7 +593,7 @@ function buildAbout(){
   const steps = [["اختر الإدارة","من الأزرار في أعلى الصفحة."],["املأ النموذج","واختر اسمك من القائمة. لا حاجة إلى حساب ولا كلمة مرور."],["احتفظ برقم طلبك","يظهر بعد الإرسال ويحفظه جهازك تلقائيًا."],["تابع الحالة","من «طلباتي»، وردّ هناك إن طلبت الإدارة معلومات."]];
   $("#aboutBody").innerHTML = `<p class="ab-lead">المنصة بوابة واحدة تجمع طلباتك وملاحظاتك إلى إدارات المدرسة في مكان واحد. بدل الورق والمراسلات المتفرقة، تقدّم طلبك إلكترونيًا وتتابع حالته خطوةً بخطوة حتى يُنجَز، وتصلك إجابة الإدارة في المنصة نفسها.</p>
     <h3>كيف تعمل؟</h3><ol class="ab-steps">${steps.map(([a,b]) => `<li><b>${a}</b><span>${b}</span></li>`).join("")}</ol>
-    <h3>خدمات الإدارات</h3>${Object.entries(DEPTS).map(([k,D]) => `<div class="ab-dept" style="--c:${D.col};--cs:${D.soft}"><div class="ab-dh"><span aria-hidden="true">${D.i}</span><b>${D.n}</b><a href="#${k}">فتح الإدارة</a></div>
+    <h3>خدمات الإدارات</h3>${Object.entries(DEPTS).map(([k,D]) => `<div class="ab-dept" style="--c:${D.col};--cs:${D.soft}"><div class="ab-dh"><span aria-hidden="true">${D.i}</span><b>${D.n}</b><a href="${k === 'md' ? 'media.html' : '#' + k}">فتح الإدارة</a></div>
       ${D.svc.map(x => `<div class="ab-svc"><span class="ai" aria-hidden="true">${SV[x].i}</span><div><b>${SV[x].t}</b><p>${EXPLAIN[x] || SV[x].d}</p></div><button type="button" class="qa" data-go="${x}">اطلب الآن</button></div>`).join("")}</div>`).join("")}
     <div class="ab-dept" style="--c:#c93b08;--cs:#ffece4"><div class="ab-dh"><span aria-hidden="true">🛑</span><b>بطاقة فليغيره (Stop Card)</b><a href="#card">اكتب بطاقة</a></div>
       <div class="ab-svc"><span class="ai" aria-hidden="true">📝</span><div><b>ملاحظة بنّاءة إلى المجلس التنفيذي</b><p>تصف فيها فعلًا أو موقفًا (لا شخصًا ولا اسمًا) وتوجّهها إلى من تختارهم من أعضاء المجلس التنفيذي. يجيب عنها كل من وصلته، ويمكنه تحويلها إلى عضو آخر إن كانت تخصه. تجد الردود في «طلباتي» تحت «بطاقاتي».</p></div></div></div>
