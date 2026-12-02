@@ -361,7 +361,7 @@ button,a,.rc,.pick label{-webkit-tap-highlight-color:transparent}
 <div id="pres" hidden></div>
 </main>
 <footer><img src="logo.gif" alt="" height="56"><div>مدرسة تاونزة العلمية - المنصة الرقمية للخدمات</div><div class="flinks" id="flinks"></div>
-<div style="margin-top:6px"><a href="#admin" style="color:var(--mute)">دخول المسؤولين</a></div></footer>
+<div style="margin-top:6px"><a href="#admin" style="color:var(--mute)">دخول المسؤولين</a> · <a href="#" id="mdout" style="color:var(--mute)">إنهاء جلسة الموظف</a></div></footer>
 
 <script>
 /* ضع هنا بيانات مشروعك من Supabase: Project Settings ثم API */
@@ -382,6 +382,40 @@ async function sb(path, o){
   if (!r.ok) throw Object.assign(new Error((j && (j.message || j.msg || j.error_description)) || r.status), {status:r.status, data:j});
   return j;
 }
+/* بوابة المدرسة: رمز واحد يدخل به الموظفون، والجلسة نفسها تخدم media.html */
+const MDT = () => { try { return sessionStorage.getItem("md_tok") || ""; } catch { return ""; } };
+function setMdt(t){ try { t ? sessionStorage.setItem("md_tok", t) : sessionStorage.removeItem("md_tok"); } catch {} }
+const needGate = () => !MDT() && !sessionStorage.getItem("twz_tok") && location.hash.slice(1) !== "admin";
+async function school(name, args){
+  try { return await sb("/rest/v1/rpc/" + name, {method:"POST", body:JSON.stringify(Object.assign({p_token: MDT()}, args || {}))}); }
+  catch (x) { if (/انتهت الجلسة/.test(x.message || "")) { setMdt(""); showGate("انتهت جلستك، أعد إدخال رمز المدرسة."); } throw x; }
+}
+function showGate(note){
+  if (document.getElementById("gate")) { if (note) { const e = document.getElementById("gerr"); e.textContent = note; e.hidden = false; } return; }
+  const g = document.createElement("div"); g.id = "gate";
+  g.style.cssText = "position:fixed;inset:0;z-index:9999;background:var(--bg,#f4f7fc);display:grid;place-items:center;padding:16px;overflow:auto";
+  g.innerHTML = `<form id="gf" class="card" style="max-width:420px;width:100%"><h2 style="margin:0 0 6px">مدرسة تاونزة العلمية</h2>
+    <p class="mute" style="margin:0 0 12px">هذه المنصة للعاملين في المدرسة. أدخل رمز المدرسة الذي سلّمته لك الإدارة.</p>
+    <label>رمز المدرسة<input id="gcode" type="password" dir="ltr" autocomplete="off" required style="width:100%"></label>
+    <div id="gerr" class="err" role="alert" ${note ? "" : "hidden"} style="margin:8px 0">${note ? note : ""}</div>
+    <button class="btn" id="gbtn" type="submit" style="margin-top:10px">دخول</button>
+    <p class="mute" style="margin:14px 0 0;font-size:14px">نسيت الرمز؟ تواصل مع إدارة المدرسة. · <a href="#admin" id="gadm">دخول المسؤولين</a></p></form>`;
+  document.body.appendChild(g);
+  document.getElementById("gadm").onclick = () => { g.remove(); };
+  document.getElementById("gf").onsubmit = async e => {
+    e.preventDefault();
+    const b = document.getElementById("gbtn"), er = document.getElementById("gerr"); b.disabled = true; er.hidden = true;
+    try {
+      const r = await sb("/rest/v1/rpc/md_login", {method:"POST", body:JSON.stringify({p_code:document.getElementById("gcode").value})});
+      if (r && r.ok) { setMdt(r.token); g.remove(); route(); return; }
+      er.textContent = r && r.locked ? "محاولات خاطئة كثيرة. انتظر عشر دقائق ثم حاول مجددًا." : r && r.unset ? "لم يُضبط رمز المدرسة بعد. تواصل مع الإدارة." : "رمز المدرسة غير صحيح.";
+    } catch (x) { er.textContent = "تعذّر الاتصال. تحقق من الشبكة وأعد المحاولة."; }
+    er.hidden = false; b.disabled = false;
+  };
+  document.getElementById("gcode").focus();
+}
+document.addEventListener("click", e => { if (e.target && e.target.id === "mdout") { e.preventDefault(); setMdt(""); location.hash = ""; location.reload(); } });
+
 
 const ST = {
   new:   ["تم الاستلام", "#475569"],
@@ -494,6 +528,7 @@ $("#nav").addEventListener("click", e => {   // الضغط على زر الإد�
 let WANT_TAB = "";
 const CARD_THEME = {col:"#c93b08", deep:"#014baa", soft:"#ffece4", glow:"rgba(0,0,0,0)"};
 function route(){
+  if (needGate()) { showGate(); return; }
   let h = location.hash.slice(1) || "home"; if (h === "new") h = "home";
   if (h === "md") { location.replace("media.html"); return; }
   if (h === "admin-cards") { WANT_TAB = "cards"; h = "admin"; }   // رابط الإشعار يفتح تبويب البطاقات
@@ -663,7 +698,7 @@ async function shrinkImage(f){
   } catch { return f; }
 }
 async function uploadPrintFile(file, prefix, withAuth){
-  const ext = fileExt(file), path = prefix + "/" + uuid4() + "/file." + ext;
+  const ext = fileExt(file), seg = withAuth ? uuid4() : await school("school_upload_ticket"), path = prefix + "/" + seg + "/file." + ext;
   const go = () => fetch(SB_URL + "/storage/v1/object/print-files/" + path, {method:"POST", body:file,
     headers:Object.assign({apikey:SB_KEY, "Content-Type":FILE_TYPES[ext], "x-upsert":"false"}, withAuth && tok() ? {Authorization:"Bearer " + tok()} : {})});
   let r = await go();
@@ -708,18 +743,7 @@ $("#form").addEventListener("submit", async e => {
   try {
     let up = null;
     if (file) { btn.textContent = "جارٍ رفع الملف..."; up = await uploadPrintFile(file, "req", false); btn.textContent = "جارٍ الإرسال..."; }
-    let id = "", ok = false, last = null;
-    for (let i = 0; i < 3 && !ok; i++) {
-      id = newId();
-      try {
-        await sb("/rest/v1/requests", {method:"POST", headers:{Prefer:"return=minimal"},
-          body:JSON.stringify({code:id, dept:dp, name:nameVal(), section:f.dept.value.trim(),
-            service:svc, title:String(title).slice(0,300), details:det.join("\n"),
-            file_path:up ? up.path : null, file_name:up ? up.name : null})});
-        ok = true;
-      } catch (x) { last = x; if (x.status !== 409) break; }
-    }
-    if (!ok) throw last;
+    const id = await school("school_submit_request", {p_row:{dept:dp, name:nameVal(), section:f.dept.value.trim(), service:svc, title:String(title).slice(0,300), details:det.join("\n"), file_path:up ? up.path : null, file_name:up ? up.name : null}});
     const mine = load("twz_mine", []);
     mine.unshift({id, svc, title, dept:dp, who:nameVal(), at:new Date().toISOString()});
     save("twz_mine", mine);
@@ -748,13 +772,7 @@ $("#cform").addEventListener("submit", async e => {
   if (!to.length) { err.hidden = false; err.textContent = "اختر عضوًا واحدًا على الأقل ليستلم البطاقة."; err.scrollIntoView({block:"center"}); return; }
   const btn = $("#csend"); btn.disabled = true; btn.textContent = "جارٍ الإرسال...";
   try {
-    let code = "", ok = false, last = null;
-    for (let i = 0; i < 3 && !ok; i++) {
-      code = newCardId();
-      try { await sb("/rest/v1/cards", {method:"POST", headers:{Prefer:"return=minimal"}, body:JSON.stringify({code, author:cardName(), body:$("#cbody").value.trim(), suggestion:$("#csug").value.trim() || null, to_roles:to})}); ok = true; }
-      catch (x) { last = x; if (x.status !== 409) break; }
-    }
-    if (!ok) throw last;
+    const code = await school("school_submit_card", {p_row:{code:newCardId(), author:cardName(), body:$("#cbody").value.trim(), suggestion:$("#csug").value.trim() || null, to_roles:to}});
     const mine = load("twz_cards", []); mine.unshift({code, roles:to, text:$("#cbody").value.trim().slice(0, 80), at:new Date().toISOString()}); save("twz_cards", mine);
     f.hidden = true; const d = $("#cdone"); d.hidden = false;
     d.innerHTML = `<h2 style="margin:0 0 6px">وصلت بطاقتك</h2><p>رقم البطاقة: <b dir="ltr" style="font-size:20px">${code}</b></p>
@@ -768,7 +786,7 @@ async function renderMyCards(){
   const mine = load("twz_cards", []), box = $("#mycards");
   if (!mine.length) { box.innerHTML = `<div class="card mute">لم تكتب بطاقات من هذا الجهاز. <a href="#card">اكتب بطاقة</a></div>`; return; }
   let st = null;
-  try { const a = await sb("/rest/v1/rpc/card_status", {method:"POST", body:JSON.stringify({codes:mine.map(c => c.code)})}); st = {}; (a || []).forEach(x => st[x.code] = {rs:x.replies || [], tr:x.transfers || []}); } catch {}
+  try { const a = await school("school_card_status", {codes:mine.map(c => c.code)}); st = {}; (a || []).forEach(x => st[x.code] = {rs:x.replies || [], tr:x.transfers || []}); } catch {}
   box.innerHTML = (st === null ? `<p class="mute">تعذّر جلب الردود الآن.</p>` : "") + mine.map(c => { const rs = (st && st[c.code] && st[c.code].rs) || [], trs = (st && st[c.code] && st[c.code].tr) || [];
     return `<div class="card" style="margin-bottom:10px"><div class="req"><div><b dir="ltr">${esc(c.code)}</b><div>${esc(c.text)}</div><div class="mute">إلى: ${esc(c.roles.map(roleName).join("، "))}</div><div class="mute">أُرسلت في: ${esc(fdate(c.at))}</div></div>
       <span class="badge" style="color:${rs.length ? "#047857" : "#b45309"};border-color:${rs.length ? "#047857" : "#b45309"}">${rs.length ? "أُجيب عنها (" + rs.length + ")" : "بانتظار الرد"}</span></div>
@@ -780,7 +798,7 @@ async function renderMyCards(){
 async function getStatuses(ids){
   if (!CONFIGURED) return null;
   try {
-    const a = await sb("/rest/v1/rpc/request_status", {method:"POST", body:JSON.stringify({ids:ids || []})}), m = {};
+    const a = await school("school_request_status", {ids:ids || []}), m = {};
     (a || []).forEach(r => m[r.code] = {s:r.status, n:r.note, r:r.reply, d:r.dept, ev:r.events || [], route:r.route, step:r.step});
     return m;
   } catch { return null; }
@@ -829,7 +847,7 @@ document.addEventListener("submit", async e => {
   if (!who) { msg.textContent = "اختر اسمك أولًا."; return; }
   btn.disabled = true; msg.textContent = "جارٍ الإرسال...";
   try {
-    const r = await sb("/rest/v1/rpc/request_reply", {method:"POST", body:JSON.stringify({p_code:code, p_name:who, p_body:f.body.value.trim(), p_link:f.link.value.trim()})});
+    const r = await school("school_request_reply", {p_code:code, p_name:who, p_body:f.body.value.trim(), p_link:f.link.value.trim()});
     if (r === "ok") {
       const m = load("twz_mine", []), x = m.find(y => y.id === code); if (x && !x.who) { x.who = who; save("twz_mine", m); }
       msg.textContent = "تم إرسال ردّك."; if (f.closest("#qres")) $("#qbtn").onclick(); else renderMine();
