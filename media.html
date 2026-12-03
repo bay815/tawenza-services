@@ -2065,7 +2065,19 @@ async function loadStaff() {
   STAFF_OK = true; try { await loadPrices() } catch (e) {}
 }
 const mapReq = j => ({ id: j.id, number: j.number, type: j.type, requesterId: ME, priority: j.priority, title: j.title, details: j.details || {}, status: j.status, createdAt: j.created_at, updatedAt: j.updated_at, reviewerId: RVID[j.reviewer_role] || null, dueDate: j.due_date || j.needed_by || null, execDate: j.exec_date || null, instructions: j.instructions || '', rejectReason: j.reject_reason || '', notes: (j.notes || []).map(n => ({ by: noteBy(n.by_name), at: n.at, text: n.text })), deliverables: (j.deliverables || []).map(x => ({ kind: x.kind, url: x.url, note: x.note || '', by: RVID[x.by] || 'rv-md', at: x.at })), reviews: (j.reviews || []).map(x => ({ by: RVID[x.by] || 'rv-md', at: x.at, decision: x.decision, notes: x.notes || '' })), comments: (j.comments || []).map(x => ({ by: RVID[x.by] || 'rv-md', at: x.at, kind: x.kind, text: x.text })), publication: j.publication || null, pubDraft: j.pub_draft || null, participation: j.participation ? { cats: j.participation.cats, noPoll: !!j.participation.noPoll, highlights: j.participation.highlights || '', by: RVID[j.participation.by] || 'rv-md', at: j.participation.at } : null, assignment: j.assignment ? { assigneeId: RVID[j.assignment.assignee] || null, stage: j.assignment.stage, instructions: j.instructions || '', times: j.assignment.times || [] } : null });
-async function reloadMine() { const rows = await rpc('md_my_requests', { p_token: TOKEN, p_staff: ME }); S.reqs = (rows || []).map(mapReq) }
+let BOOKED = [];
+const mapIdea = (j, by) => ({ id: j.id, by: by || j.by_staff, at: j.created_at, status: j.status, planId: j.plan_id, reqId: j.req_id, title: j.title, nature: j.nature, cover: j.cover || '', place: j.place || '', desc: j.descr || '', when: j.when || {} });
+const mapPlan = j => ({ id: j.id, title: j.title, nature: j.nature, cover: j.cover, date: j.plan_date, from: j.from_t, to: j.to_t, place: j.place, level: j.level || '', desc: j.descr || '', status: j.status, by: j.by_staff || 'rv-md', at: j.created_at, reqId: j.req_id, ideaId: j.idea_id });
+async function reloadMine() {
+  const rows = await rpc('md_my_requests', { p_token: TOKEN, p_staff: ME }); S.reqs = (rows || []).map(mapReq);
+  try { BOOKED = (await rpc('md_booked_slots', { p_token: TOKEN })) || [] } catch (e) {}
+  if (user(ME) && user(ME).cat === 'teacher') { try { S.ideas = ((await rpc('md_my_ideas', { p_token: TOKEN, p_staff: ME })) || []).map(j => mapIdea(j, ME)) } catch (e) {} }
+}
+function bookedSlots(date, exceptId) {
+  const own = S.reqs.filter(r => r.id !== exceptId && HOLDS_SLOT(r) && r.details && r.details.date === date && r.details.from && r.details.to);
+  const ids = new Set(own.map(r => r.id));
+  return own.map(r => ({ from: r.details.from, to: r.details.to })).concat(BOOKED.filter(b => b.date === date && b.id !== exceptId && !ids.has(b.id)).map(b => ({ from: b.from, to: b.to }))).sort((a, b) => a.from < b.from ? -1 : 1);
+}
 const pickRows = q => Object.keys(CAT).map(c => { const l = USERS.filter(u => u.cat === c && u.active && u.role === 'employee' && (!q || (u.name + ' ' + u.title).includes(q))); return l.length ? '<tr class="grp"><th colspan="2">' + CAT[c] + '</th></tr>' + l.map(u => '<tr><td><b>' + esc(u.name) + '</b><div class="small muted">' + esc(uTitle(u)) + '</div></td><td><button class="btn sm" data-pick="' + u.id + '">أنا هذا</button></td></tr>').join('') : '' }).join('') || '<tr><td class="muted">لا نتائج.</td></tr>';
 function loginView() {
   const brand = '<div class="lbrand"><div class="lg"><img src="' + LOGO + '" alt="شعار مدرسة تاونزة العلمية"></div><div><b>منصة الإعلام والتسويق</b><small>مدرسة تاونزة العلمية</small></div></div>';
@@ -2106,20 +2118,24 @@ async function mcall(path, opt) {
 }
 const mget = path => mcall(path, { method: 'GET' });
 const mrpc = (name, args) => mcall('rpc/' + name, { method: 'POST', body: JSON.stringify(args || {}) });
-const STAFF_Q = 'md_staff?select=id,full_name,title,category,level,active&order=sort';
+const STAFF_Q = 'md_staff?select=id,full_name,title,category,level,active,manager_role&order=sort';
 const RVROLE = { act: 'rv-act', sup_p: 'rv-sp', sup_m: 'rv-sm', sup_s: 'rv-ss', ped: 'rv-ped', md: 'rv-md', photo: 'rv-ph' };
 function noteBy(name) { const id = 'nm-' + name; if (!USERS.some(u => u.id === id)) USERS.push({ id, name, title: '', cat: 'upper', level: '', role: 'employee', email: '', code: '', active: false, sup: '' }); return id }
-const NAVX = () => !ISMGR ? NAV.employee : user(ME).role === 'photographer' ? [['home', 'لوحة المهام', 'board'], ['mine', 'كل مهامي', 'list']] : user(ME).role === 'media_manager' ? [['#', 'عام'], ['home', 'لوحة المعلومات', 'chart'], ['inbox', 'صندوق الوارد', 'inbox'], ['#', 'التغطية الإعلامية'], ['tasks', 'متابعة التنفيذ', 'board'], ['review', 'مراجعة الأعمال', 'check'], ['publish', 'إدارة النشر', 'send'], ['#', 'التصميم والطباعة'], ['designs', 'التصاميم', 'brush'], ['prints', 'الطباعة', 'printer'], ['prices', 'أسعار الطباعة', 'tag'], ['#', 'المتابعة والتقارير'], ['weekly', 'الأعمال الأسبوعية', 'cal'], ['reports', 'التقارير', 'doc'], ['#', 'الإدارة'], ['users', 'قاعدة الموظفين', 'users']] : [['route', 'طلبات للمراجعة', 'review']];
+const NAVX = () => !ISMGR ? (user(ME).cat === 'teacher' ? NAV.employee.concat([['ideas', 'أنشطتي المقترحة', 'bulb']]) : NAV.employee) : user(ME).role === 'photographer' ? [['home', 'لوحة المهام', 'board'], ['plan', 'الأنشطة المخططة', 'eye'], ['mine', 'كل مهامي', 'list']] : user(ME).role === 'media_manager' ? [['#', 'عام'], ['home', 'لوحة المعلومات', 'chart'], ['inbox', 'صندوق الوارد', 'inbox'], ['#', 'التغطية الإعلامية'], ['plan', 'التخطيط', 'bulb'], ['tideas', 'أنشطة الأساتذة المقترحة', 'bulb'], ['tasks', 'متابعة التنفيذ', 'board'], ['review', 'مراجعة الأعمال', 'check'], ['publish', 'إدارة النشر', 'send'], ['#', 'التصميم والطباعة'], ['designs', 'التصاميم', 'brush'], ['prints', 'الطباعة', 'printer'], ['prices', 'أسعار الطباعة', 'tag'], ['#', 'المتابعة والتقارير'], ['weekly', 'الأعمال الأسبوعية', 'cal'], ['reports', 'التقارير', 'doc'], ['#', 'الإدارة'], ['users', 'قاعدة الموظفين', 'users']] : [['route', 'طلبات للمراجعة', 'review']];
 function fillStaff(rows) { for (let i = USERS.length - 1; i >= 0; i--) if (!String(USERS[i].id).startsWith('rv-')) USERS.splice(i, 1);
-  rows.forEach(s => USERS.push({ id: s.id, name: s.full_name, title: s.title || '', cat: s.category, level: s.level || '', role: 'employee', email: '', code: '', active: s.active !== false, sup: '' })) }
+  rows.forEach(s => USERS.push({ id: s.id, name: s.full_name, title: s.title || '', cat: s.category, level: s.level || '', role: 'employee', email: '', code: '', active: s.active !== false, sup: '', sys: s.manager_role === 'plan' })) }
 async function reloadMgr() {
   const [rq, nt] = await Promise.all([mget('md_requests?select=*&order=created_at.desc&limit=500'), mget('md_notes?select=*&order=created_at')]);
   const by = {}; (nt || []).forEach(n => (by[n.request_id] = by[n.request_id] || []).push({ by: noteBy(n.by_name), at: n.created_at, text: n.text, toMgr: n.to_mgr }));
   S.reqs = (rq || []).map(j => Object.assign(mapReq(j), { requesterId: j.requester_id, forwardedAt: j.forwarded_at, notes: by[j.id] || [] }));
+  try {
+    const [pl, id] = await Promise.all([mget('md_plans?select=*&order=plan_date'), user(ME) && user(ME).role === 'media_manager' ? mget('md_ideas?select=*&order=created_at.desc') : Promise.resolve([])]);
+    S.plans = (pl || []).map(mapPlan); S.ideas = (id || []).map(j => mapIdea(j));
+  } catch (e) { S.plans = S.plans || []; S.ideas = S.ideas || [] }
 }
 async function enterMgr(role) {
   fillStaff(await mget(STAFF_Q));
-  ISMGR = true; await reloadMgr(); try { await loadPrices() } catch (e) {} ME = RVROLE[role]; VIEW = role === 'photo' || role === 'md' ? 'home' : 'route'; SEL = null; render();
+  ISMGR = true; ME = RVROLE[role]; await reloadMgr(); try { await loadPrices() } catch (e) {} ME = RVROLE[role]; VIEW = role === 'photo' || role === 'md' ? 'home' : 'route'; SEL = null; render();
 }
 async function bootAll() {
   if (mtok()) { try { const role = await mrpc('md_role'); if (role && RVROLE[role]) { await enterMgr(role); return } } catch (e) {} }
@@ -2130,7 +2146,7 @@ document.addEventListener('click', e => { if (ISMGR && e.target.closest('[data-l
 
 async function loadPrices() { const j = ISMGR ? await mrpc('md_prices_get', {}) : await rpc('md_prices_get', { p_token: TOKEN }); S.prices = { table: j.table || {}, papers: j.papers || {}, sizes: j.sizes || {}, updatedAt: j.updatedAt || null, by: null } }
 /* ----- إدارة الموظفين: بلا بريد ولا كود ولا أدوار (الأدوار من حسابات المنصة) ----- */
-const isStaffRow = u => !/^(rv|nm)-/.test(String(u.id));
+const isStaffRow = u => !/^(rv|nm)-/.test(String(u.id)) && !u.sys;
 function staffRows() { const f = FILTER, q = (f.sq || '').trim(); return USERS.filter(u => isStaffRow(u) && (!f.scat || u.cat === f.scat) && (!f.slvl || (f.slvl === '-' ? !u.level : u.level === f.slvl)) && (!f.sst || (f.sst === 'on') === !!u.active) && (!q || (u.name + ' ' + (u.title || '')).includes(q))) }
 function staffWarnings() { return [] }
 function staffTable() {
@@ -2183,8 +2199,16 @@ const MACT = { forward: 1, returnInfo: 1, study: 1, accept: 1, needInfo: 1, reje
 function run(name, id, p, okMsg) {
   p = p || {};
   if (ISMGR && MACT[name]) { (async () => { try { await mrpc('md_act', { p_request: id, p_action: name, p_note: p.note || null, p_reason: p.reason || null, p_data: p }); await reloadMgr(); SEL = null; const o = $('#drw'); if (o) o.remove(); render(); toast(okMsg || 'تم') } catch (e) { if (!(e instanceof Denied)) throw e; toast(e.message) } })(); return null }
+  if (ISMGR && (name === 'planSave' || name === 'planStatus' || name === 'planConvert')) { (async () => { try {
+    const r = name === 'planSave' ? await mrpc('md_plan_save', { p_id: p.id || null, p_data: p, p_idea: p.ideaId || null }) : name === 'planStatus' ? await mrpc('md_plan_status', { p_id: p.id, p_to: p.to }) : await mrpc('md_plan_convert', { p_id: p.id });
+    await reloadMgr(); const o = $('#dlg'); if (o) o.remove(); render(); toast(name === 'planConvert' ? 'حُوِّل النشاط إلى مهمة ' + (r && r.number || '') : name === 'planSave' ? (p.id ? 'حُفظ التعديل' : 'أُضيف النشاط إلى الخطة') : 'تم تحديث حالة النشاط')
+  } catch (e) { if (!(e instanceof Denied)) throw e; toast(e.message) } })(); return null }
   if (ISMGR && (name === 'staffToggle' || name === 'staffDelete')) { (async () => { try { const r = await mrpc(name === 'staffToggle' ? 'md_staff_toggle' : 'md_staff_delete', { p_id: id }); fillStaff(await mget(STAFF_Q)); render(); toast(name === 'staffToggle' ? (r.active ? 'فُعّل ' : 'عُطّل ') + r.name : 'حُذف ' + r.name) } catch (e) { if (!(e instanceof Denied)) throw e; toast(e.message) } })(); return null }
   if (ISMGR) { toast('هذه الخطوة قيد التطوير وتُفتح في المرحلة القادمة.'); return null }
+  if (!ISMGR && (name === 'ideaSave' || name === 'ideaDelete')) { (async () => { try {
+    if (name === 'ideaSave') await rpc('md_idea_save', { p_token: TOKEN, p_staff: ME, p_id: p.id || null, p_data: p }); else await rpc('md_idea_delete', { p_token: TOKEN, p_staff: ME, p_id: p.id });
+    await reloadMine(); const o = $('#dlg'); if (o) o.remove(); render(); toast(name === 'ideaSave' ? (p.id ? 'حُفظ التعديل' : 'أُرسل اقتراحك إلى مدير الإعلام') : 'حُذف الاقتراح')
+  } catch (e) { if (!(e instanceof Denied)) throw e; toast(e.message) } })(); return null }
   if (name === 'withdraw') { (async () => { try { await rpc('md_withdraw', { p_token: TOKEN, p_staff: ME, p_request: id }); await reloadMine(); SEL = null; const o = $('#drw'); if (o) o.remove(); render(); toast(okMsg || 'سُحب الطلب') } catch (e) { if (!(e instanceof Denied)) throw e; toast(e.message) } })(); return null }
   if (name === 'edit' || name === 'resubmit') {
     const r0 = S.reqs.find(x => x.id === id);
