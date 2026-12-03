@@ -407,7 +407,7 @@ function showGate(note){
     const b = document.getElementById("gbtn"), er = document.getElementById("gerr"); b.disabled = true; er.hidden = true;
     try {
       const r = await sb("/rest/v1/rpc/md_login", {method:"POST", body:JSON.stringify({p_code:document.getElementById("gcode").value})});
-      if (r && r.ok) { setMdt(r.token); g.remove(); route(); return; }
+      if (r && r.ok) { setMdt(r.token); g.remove(); let nx = ""; try { nx = sessionStorage.getItem("md_next") || ""; sessionStorage.removeItem("md_next"); } catch {} if (nx === "media.html") { location.href = nx; return; } route(); return; }
       er.textContent = r && r.locked ? "محاولات خاطئة كثيرة. انتظر عشر دقائق ثم حاول مجددًا." : r && r.unset ? "لم يُضبط رمز المدرسة بعد. تواصل مع الإدارة." : "رمز المدرسة غير صحيح.";
     } catch (x) { er.textContent = "تعذّر الاتصال. تحقق من الشبكة وأعد المحاولة."; }
     er.hidden = false; b.disabled = false;
