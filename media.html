@@ -1139,8 +1139,7 @@ function render() {
     '<nav class="nav" aria-label="القائمة">' + nav.map(n => n[0] === '#' ? '<div class="navsec">' + esc(n[1]) + '</div>' : '<button data-go="' + n[0] + '"' + (VIEW === n[0] ? ' aria-current="page"' : '') + '>' + ic(n[2]) + esc(n[1]) + (c[n[0]] ? '<span class="cnt">' + c[n[0]] + '</span>' : '') + '</button>').join('') + '</nav>' +
     '<div class="motto">نخطط بعناية، ننتج بإبداع، ننشر بمسؤولية، ونوثق باحتراف.</div>' +
     '<div class="me"><b>' + esc(uName(ME)) + '</b>' + esc(uTitle(u)) + '<div class="small" style="opacity:.75" dir="ltr">' + esc(u.email) + '</div><button class="out" data-logout>' + ic('out') + 'تسجيل الخروج</button></div></aside>' +
-    '<div class="main">' + (IMP ? '<div class="imp" role="status">' + ic('eye') + '<span>تعرض الآن واجهة <b>' + esc(uName(ME)) + '</b> (' + esc(uTitle(u)) + ' · ' + esc(CAT[u.cat]) + (u.active ? '' : ' · حساب معطّل') + ') للتجربة. ما تفعله يُسجَّل باسمه مع الإشارة إليك.</span><span class="sp"></span><button data-impexit>' + ic('out') + 'العودة إلى حسابي</button></div>' : '') + '<div class="demo"><b>نموذج تفاعلي</b><span>بيانات تجريبية في الذاكرة، تعود لحالتها الأولى عند إعادة التحميل. قاعدة البيانات الحقيقية تأتي في المرحلة 3.</span><span class="sp"></span>' +
-    '<button data-reset>إعادة البيانات</button></div>' +
+    '<div class="main">' + (IMP ? '<div class="imp" role="status">' + ic('eye') + '<span>تعرض الآن واجهة <b>' + esc(uName(ME)) + '</b> (' + esc(uTitle(u)) + ' · ' + esc(CAT[u.cat]) + (u.active ? '' : ' · حساب معطّل') + ') للتجربة. ما تفعله يُسجَّل باسمه مع الإشارة إليك.</span><span class="sp"></span><button data-impexit>' + ic('out') + 'العودة إلى حسابي</button></div>' : '') + '' +
     '<header class="top' + (IMP ? ' is-imp' : '') + '"><button class="menu-btn" data-menu aria-label="القائمة">' + ic('menu') + '</button><div><h1>' + esc(title) + '</h1><div class="sub">' + esc(uName(ME)) + ' · ' + esc(CAT[u.cat]) + '</div></div><span class="sp"></span>' +
     (typesFor(u).length && VIEW !== 'new' ? '<button class="btn pri" data-go="new">' + ic('plus') + 'طلب جديد</button>' : '') +
     (u.role === 'photographer' && VIEW !== 'plan' ? '<button class="btn" data-go="plan" aria-label="معاينة الأنشطة المخططة" title="معاينة الأنشطة المخططة واقتراح تعديلات">' + ic('eye') + '<span class="hide-sm">الأنشطة المخططة</span></button>' : '') +
@@ -2052,7 +2051,7 @@ async function rpc(name, args) {
   let r; try { r = await fetch(SB_URL + '/rest/v1/rpc/' + name, { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) }) }
   catch (e) { throw new Denied('تعذّر الاتصال بالخادم. تحقق من الشبكة.') }
   const t = await r.text(); let j = null; try { j = t ? JSON.parse(t) : null } catch (e) {}
-  if (!r.ok) { const m = (j && (j.message || j.msg)) || 'تعذّر تنفيذ العملية.'; if (/انتهت الجلسة/.test(m)) setTok(''); throw new Denied(m) }
+  if (!r.ok) { const m = (j && (j.message || j.msg)) || 'تعذّر تنفيذ العملية.'; if (/انتهت الجلسة/.test(m)) { setTok(''); setTimeout(needCode, 1500) } throw new Denied(m) }
   return j;
 }
 const RV = { act: ['rv-act', 'activities', 'مسؤول الأنشطة', ''], sup_p: ['rv-sp', 'ped_supervisor', 'مشرف بيداغوجي الابتدائي', 'primary'], sup_m: ['rv-sm', 'ped_supervisor', 'مشرف بيداغوجي المتوسط', 'middle'], sup_s: ['rv-ss', 'ped_supervisor', 'مشرف بيداغوجي الثانوي', 'secondary'], ped: ['rv-ped', 'ped_director', 'المدير البيداغوجي', ''], md: ['rv-md', 'media_manager', 'مدير الإعلام والتسويق', ''], photo: ['rv-ph', 'photographer', 'مسؤول التصوير والمونتاج', ''] };
@@ -2070,13 +2069,10 @@ async function reloadMine() { const rows = await rpc('md_my_requests', { p_token
 const pickRows = q => Object.keys(CAT).map(c => { const l = USERS.filter(u => u.cat === c && u.active && u.role === 'employee' && (!q || (u.name + ' ' + u.title).includes(q))); return l.length ? '<tr class="grp"><th colspan="2">' + CAT[c] + '</th></tr>' + l.map(u => '<tr><td><b>' + esc(u.name) + '</b><div class="small muted">' + esc(uTitle(u)) + '</div></td><td><button class="btn sm" data-pick="' + u.id + '">أنا هذا</button></td></tr>').join('') : '' }).join('') || '<tr><td class="muted">لا نتائج.</td></tr>';
 function loginView() {
   const brand = '<div class="lbrand"><div class="lg"><img src="' + LOGO + '" alt="شعار مدرسة تاونزة العلمية"></div><div><b>منصة الإعلام والتسويق</b><small>مدرسة تاونزة العلمية</small></div></div>';
-  if (!TOKEN) return '<div class="login"><section class="lbox" aria-labelledby="lt">' + brand + '<h1 id="lt">دخول الموظفين</h1><p class="muted" style="margin:0">أدخل رمز المدرسة الذي سلّمه لك مدير الإعلام والتسويق.</p>' +
-    '<form id="loginform" class="form" style="grid-template-columns:1fr" novalidate><label>رمز المدرسة<span class="pw"><input id="l-code" type="password" dir="ltr" autocomplete="off" required><button type="button" class="btn sm" data-showcode aria-label="إظهار الرمز">إظهار</button></span></label>' +
-    '<div id="loginerr" class="err" role="alert" hidden></div><button class="btn pri big" type="submit">' + ic('key') + 'دخول</button></form>' +
-    '<p class="small muted" style="margin:0">نسيت الرمز؟ تواصل مع مدير الإعلام والتسويق.</p>' + (NOTICE ? '<div class="note small">' + esc(NOTICE) + '</div>' : '') + '<p class="small" style="margin:0"><a href="index.html#admin">دخول المسؤولين</a></p></section></div>';
+  if (!TOKEN) return '<div class="login"><section class="lbox">' + brand + '<p class="muted" style="margin:0">جارٍ التوجيه إلى بوابة المنصة…</p></section></div>';
   return '<div class="login"><section class="lbox" aria-labelledby="lt">' + brand + '<h1 id="lt">من أنت؟</h1><p class="muted" style="margin:0">اختر اسمك لتقديم طلباتك ومتابعتها من «طلباتي».</p>' +
     (STAFF_OK ? '<input id="pk-q" type="search" placeholder="ابحث عن اسمك…" aria-label="بحث بالاسم" autocomplete="off"><div class="tw" style="max-height:52vh;overflow:auto"><table style="min-width:0" id="pk-list">' + pickRows('') + '</table></div>' : '<p class="muted">جارٍ تحميل القائمة…</p>') +
-    '<button class="btn sm" type="button" data-nocode>تغيير رمز المدرسة</button></section></div>';
+    '<button class="btn sm" type="button" data-nocode>إنهاء جلسة الموظف</button></section></div>';
 }
 async function doLogin() {
   const box = $('#loginerr');
@@ -2092,7 +2088,7 @@ async function pickStaff(id) {
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-pick]'); if (b) pickStaff(b.dataset.pick);
-  if (e.target.closest('[data-nocode]')) { setTok(''); render() }
+  if (e.target.closest('[data-nocode]')) { setTok(''); needCode() }
 });
 document.addEventListener('input', e => { if (e.target.id === 'pk-q') { const t = $('#pk-list'); if (t) t.innerHTML = pickRows(e.target.value.trim()) } });
 
@@ -2113,7 +2109,7 @@ const mrpc = (name, args) => mcall('rpc/' + name, { method: 'POST', body: JSON.s
 const STAFF_Q = 'md_staff?select=id,full_name,title,category,level,active&order=sort';
 const RVROLE = { act: 'rv-act', sup_p: 'rv-sp', sup_m: 'rv-sm', sup_s: 'rv-ss', ped: 'rv-ped', md: 'rv-md', photo: 'rv-ph' };
 function noteBy(name) { const id = 'nm-' + name; if (!USERS.some(u => u.id === id)) USERS.push({ id, name, title: '', cat: 'upper', level: '', role: 'employee', email: '', code: '', active: false, sup: '' }); return id }
-const NAVX = () => !ISMGR ? NAV.employee : user(ME).role === 'photographer' ? [['home', 'لوحة المهام', 'board'], ['mine', 'كل مهامي', 'list']] : user(ME).role === 'media_manager' ? [['inbox', 'صندوق الوارد', 'inbox'], ['#', 'التغطية الإعلامية'], ['tasks', 'متابعة التنفيذ', 'board'], ['review', 'مراجعة الأعمال', 'check'], ['publish', 'إدارة النشر', 'send'], ['#', 'التصميم والطباعة'], ['designs', 'التصاميم', 'brush'], ['prints', 'الطباعة', 'printer'], ['prices', 'أسعار الطباعة', 'tag'], ['#', 'الإدارة'], ['users', 'قاعدة الموظفين', 'users']] : [['route', 'طلبات للمراجعة', 'review']];
+const NAVX = () => !ISMGR ? NAV.employee : user(ME).role === 'photographer' ? [['home', 'لوحة المهام', 'board'], ['mine', 'كل مهامي', 'list']] : user(ME).role === 'media_manager' ? [['#', 'عام'], ['home', 'لوحة المعلومات', 'chart'], ['inbox', 'صندوق الوارد', 'inbox'], ['#', 'التغطية الإعلامية'], ['tasks', 'متابعة التنفيذ', 'board'], ['review', 'مراجعة الأعمال', 'check'], ['publish', 'إدارة النشر', 'send'], ['#', 'التصميم والطباعة'], ['designs', 'التصاميم', 'brush'], ['prints', 'الطباعة', 'printer'], ['prices', 'أسعار الطباعة', 'tag'], ['#', 'المتابعة والتقارير'], ['weekly', 'الأعمال الأسبوعية', 'cal'], ['reports', 'التقارير', 'doc'], ['#', 'الإدارة'], ['users', 'قاعدة الموظفين', 'users']] : [['route', 'طلبات للمراجعة', 'review']];
 function fillStaff(rows) { for (let i = USERS.length - 1; i >= 0; i--) if (!String(USERS[i].id).startsWith('rv-')) USERS.splice(i, 1);
   rows.forEach(s => USERS.push({ id: s.id, name: s.full_name, title: s.title || '', cat: s.category, level: s.level || '', role: 'employee', email: '', code: '', active: s.active !== false, sup: '' })) }
 async function reloadMgr() {
@@ -2123,12 +2119,13 @@ async function reloadMgr() {
 }
 async function enterMgr(role) {
   fillStaff(await mget(STAFF_Q));
-  ISMGR = true; await reloadMgr(); try { await loadPrices() } catch (e) {} ME = RVROLE[role]; VIEW = role === 'md' ? 'inbox' : role === 'photo' ? 'home' : 'route'; SEL = null; render();
+  ISMGR = true; await reloadMgr(); try { await loadPrices() } catch (e) {} ME = RVROLE[role]; VIEW = role === 'photo' || role === 'md' ? 'home' : 'route'; SEL = null; render();
 }
 async function bootAll() {
   if (mtok()) { try { const role = await mrpc('md_role'); if (role && RVROLE[role]) { await enterMgr(role); return } } catch (e) {} }
-  if (TOKEN) loadStaff().then(render).catch(() => render());
+  if (TOKEN) loadStaff().then(render).catch(() => TOKEN ? render() : needCode()); else needCode();
 }
+function needCode() { try { sessionStorage.setItem('md_next', 'media.html') } catch (e) {} location.replace('index.html') }
 document.addEventListener('click', e => { if (ISMGR && e.target.closest('[data-logout]')) { e.stopImmediatePropagation(); e.preventDefault(); location.href = 'index.html' } }, true);
 
 async function loadPrices() { const j = ISMGR ? await mrpc('md_prices_get', {}) : await rpc('md_prices_get', { p_token: TOKEN }); S.prices = { table: j.table || {}, papers: j.papers || {}, sizes: j.sizes || {}, updatedAt: j.updatedAt || null, by: null } }
