@@ -2129,8 +2129,9 @@ async function reloadMgr() {
   const by = {}; (nt || []).forEach(n => (by[n.request_id] = by[n.request_id] || []).push({ by: noteBy(n.by_name), at: n.created_at, text: n.text, toMgr: n.to_mgr }));
   S.reqs = (rq || []).map(j => Object.assign(mapReq(j), { requesterId: j.requester_id, forwardedAt: j.forwarded_at, notes: by[j.id] || [] }));
   try {
-    const [pl, id] = await Promise.all([mget('md_plans?select=*&order=plan_date'), user(ME) && user(ME).role === 'media_manager' ? mget('md_ideas?select=*&order=created_at.desc') : Promise.resolve([])]);
+    const [pl, id, pr] = await Promise.all([mget('md_plans?select=*&order=plan_date'), user(ME) && user(ME).role === 'media_manager' ? mget('md_ideas?select=*&order=created_at.desc') : Promise.resolve([]), mget('md_props?select=*&order=created_at.desc')]);
     S.plans = (pl || []).map(mapPlan); S.ideas = (id || []).map(j => mapIdea(j));
+    S.props = (pr || []).map(j => ({ id: j.id, kind: j.kind, by: 'rv-ph', at: j.created_at, note: j.note, status: j.status, planId: j.plan_id, changes: j.changes || {}, fields: j.fields || {}, reason: j.reason || '', decidedAt: j.decided_at }));
   } catch (e) { S.plans = S.plans || []; S.ideas = S.ideas || [] }
 }
 async function enterMgr(role) {
@@ -2199,6 +2200,10 @@ const MACT = { forward: 1, returnInfo: 1, study: 1, accept: 1, needInfo: 1, reje
 function run(name, id, p, okMsg) {
   p = p || {};
   if (ISMGR && MACT[name]) { (async () => { try { await mrpc('md_act', { p_request: id, p_action: name, p_note: p.note || null, p_reason: p.reason || null, p_data: p }); await reloadMgr(); SEL = null; const o = $('#drw'); if (o) o.remove(); render(); toast(okMsg || 'تم') } catch (e) { if (!(e instanceof Denied)) throw e; toast(e.message) } })(); return null }
+  if (ISMGR && (name === 'propose' || name === 'propDecide')) { (async () => { try {
+    if (name === 'propose') await mrpc('md_prop_create', { p_kind: p.kind, p_plan: p.planId || null, p_fields: p.fields || {}, p_note: p.note || '' }); else await mrpc('md_prop_decide', { p_id: p.id, p_accept: !!p.accept, p_reason: p.reason || '' });
+    await reloadMgr(); const o = $('#dlg'); if (o) o.remove(); render(); toast(name === 'propose' ? 'أُرسل اقتراحك إلى مدير الإعلام' : p.accept ? 'قُبل الاقتراح وطُبّق' : 'رُفض الاقتراح')
+  } catch (e) { if (!(e instanceof Denied)) throw e; toast(e.message) } })(); return null }
   if (ISMGR && (name === 'planSave' || name === 'planStatus' || name === 'planConvert')) { (async () => { try {
     const r = name === 'planSave' ? await mrpc('md_plan_save', { p_id: p.id || null, p_data: p, p_idea: p.ideaId || null }) : name === 'planStatus' ? await mrpc('md_plan_status', { p_id: p.id, p_to: p.to }) : await mrpc('md_plan_convert', { p_id: p.id });
     await reloadMgr(); const o = $('#dlg'); if (o) o.remove(); render(); toast(name === 'planConvert' ? 'حُوِّل النشاط إلى مهمة ' + (r && r.number || '') : name === 'planSave' ? (p.id ? 'حُفظ التعديل' : 'أُضيف النشاط إلى الخطة') : 'تم تحديث حالة النشاط')
