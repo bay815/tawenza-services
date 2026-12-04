@@ -361,7 +361,7 @@ button,a,.rc,.pick label{-webkit-tap-highlight-color:transparent}
 <div id="pres" hidden></div>
 </main>
 <footer><img src="logo.gif" alt="" height="56"><div>مدرسة تاونزة العلمية - المنصة الرقمية للخدمات</div><div class="flinks" id="flinks"></div>
-<div style="margin-top:6px"><a href="#admin" style="color:var(--mute)">دخول المسؤولين</a> · <a href="#" id="mdout" style="color:var(--mute)">إنهاء جلسة الموظف</a></div></footer>
+<div style="margin-top:6px"><a href="#admin" style="color:var(--mute)">دخول المسؤولين</a> · <a href="#" id="mdwho" style="color:var(--mute)" hidden>اختيار الاسم</a> · <a href="#" id="mdout" style="color:var(--mute)">إنهاء جلسة الموظف</a></div></footer>
 
 <script>
 /* ضع هنا بيانات مشروعك من Supabase: Project Settings ثم API */
@@ -414,7 +414,40 @@ function showGate(note){
   };
   document.getElementById("gcode").focus();
 }
-document.addEventListener("click", e => { if (e.target && e.target.id === "mdout") { e.preventDefault(); setMdt(""); location.hash = ""; location.reload(); } });
+document.addEventListener("click", e => { if (e.target && e.target.id === "mdout") { e.preventDefault(); setMdt(""); setWho(""); location.hash = ""; location.reload(); } });
+/* هوية الموظف: يختار اسمه مرة واحدة فيُملأ تلقائيًا في كل النماذج، وتُشارَك مع media.html */
+const WHO = () => { try { return sessionStorage.getItem("md_who") || ""; } catch { return ""; } };
+const WHON = () => { try { return sessionStorage.getItem("md_who_name") || ""; } catch { return ""; } };
+function setWho(id, name){ try { if (id) { sessionStorage.setItem("md_who", id); sessionStorage.setItem("md_who_name", name || ""); sessionStorage.removeItem("md_who_skip"); } else { ["md_who", "md_who_name", "md_who_skip"].forEach(k => sessionStorage.removeItem(k)); } } catch {} }
+function applyWho(sel){
+  const n = WHON(); if (!sel || !n) return;
+  if (![...sel.options].some(o => o.value === n)) { const o = document.createElement("option"); o.textContent = n; sel.insertBefore(o, sel.options[1] || null); }
+  sel.value = n; sel.dispatchEvent(new Event("change", {bubbles:true}));
+}
+function refreshWho(){
+  ["#name", "#cname"].forEach(id => applyWho(document.querySelector(id)));
+  const a = document.getElementById("mdwho"); if (a) { a.hidden = !MDT(); a.textContent = WHON() ? "تغيير الاسم (" + WHON() + ")" : "اختيار الاسم"; }
+}
+async function askWho(){
+  if (document.getElementById("whogate")) return;
+  const g = document.createElement("div"); g.id = "whogate";
+  g.style.cssText = "position:fixed;inset:0;z-index:9998;background:var(--bg,#f4f7fc);display:grid;place-items:center;padding:16px;overflow:auto";
+  g.innerHTML = `<div class="card" style="max-width:520px;width:100%"><h2 style="margin:0 0 6px">من أنت؟</h2>
+    <p class="mute" style="margin:0 0 10px">اختر اسمك مرة واحدة، فيُملأ تلقائيًا في كل النماذج.</p>
+    <input id="wq" type="search" placeholder="ابحث عن اسمك…" autocomplete="off" style="width:100%;margin-bottom:8px">
+    <div id="wl" style="max-height:48vh;overflow:auto"><p class="mute">جارٍ التحميل…</p></div>
+    <p class="mute" style="margin:10px 0 0;font-size:14px"><a href="#" id="wskip">اسمي غير مدرج في القائمة / تخطي</a></p></div>`;
+  document.body.appendChild(g);
+  let rows = [];
+  try { rows = await school("md_staff_list", {}) || []; } catch { g.remove(); return; }
+  const draw = q => { document.getElementById("wl").innerHTML = rows.filter(r => !q || (r.full_name + " " + (r.title || "")).includes(q)).map(r => `<button type="button" class="btn" data-wid="${esc(r.id)}" data-wn="${esc(r.full_name)}" style="display:block;width:100%;text-align:start;margin:4px 0;background:#fff;color:inherit;border:1px solid var(--line,#d6e0f0)"><b>${esc(r.full_name)}</b><br><small>${esc(r.title || "")}</small></button>`).join("") || "<p class='mute'>لا نتائج.</p>"; };
+  draw("");
+  document.getElementById("wq").oninput = e => draw(e.target.value.trim());
+  document.getElementById("wl").onclick = e => { const b = e.target.closest("[data-wid]"); if (b) { setWho(b.dataset.wid, b.dataset.wn); g.remove(); refreshWho(); route(); } };
+  document.getElementById("wskip").onclick = e => { e.preventDefault(); try { sessionStorage.setItem("md_who_skip", "1"); } catch {} g.remove(); route(); };
+}
+document.addEventListener("click", e => { if (e.target && e.target.id === "mdwho") { e.preventDefault(); setWho(""); askWho(); } });
+
 
 
 const ST = {
@@ -529,6 +562,8 @@ let WANT_TAB = "";
 const CARD_THEME = {col:"#c93b08", deep:"#014baa", soft:"#ffece4", glow:"rgba(0,0,0,0)"};
 function route(){
   if (needGate()) { showGate(); return; }
+  if (MDT() && !WHO() && !sessionStorage.getItem("md_who_skip") && !sessionStorage.getItem("twz_tok")) askWho();
+  refreshWho();
   let h = location.hash.slice(1) || "home"; if (h === "new") h = "home";
   if (h === "md") { location.replace("media.html"); return; }
   if (h === "admin-cards") { WANT_TAB = "cards"; h = "admin"; }   // رابط الإشعار يفتح تبويب البطاقات
@@ -591,7 +626,8 @@ function initNameSelect(selId, othId, formSel){
   sel.innerHTML = `<option value="">اختر اسمك من القائمة...</option>` + [...STAFF].sort((a,b) => a.localeCompare(b, "ar")).map(n => `<option>${esc(n)}</option>`).join("") + `<option value="__other">اسمي غير مدرج في القائمة</option>`;
   const sync = () => { const on = sel.value === "__other"; oth.hidden = !on; oth.required = on; };
   sel.addEventListener("change", sync);
-  $(formSel).addEventListener("reset", () => setTimeout(sync));
+  $(formSel).addEventListener("reset", () => setTimeout(() => { applyWho(sel); sync(); }));
+  applyWho(sel);
 }
 initNameSelect("#name", "#name_o", "#form"); initNameSelect("#cname", "#cname_o", "#cform");
 const cardName = () => $("#cname").value === "__other" ? $("#cname_o").value.trim() : $("#cname").value;
@@ -804,7 +840,7 @@ async function getStatuses(ids){
   } catch { return null; }
 }
 const badge = c => { const [t,col] = ST[c] || ST.new; return `<span class="badge" style="color:${col};border-color:${col};background:${col}1a">${t}</span>`; };
-const staffOpts = () => `<option value="">اختر اسمك...</option>` + [...STAFF].sort((a,b) => a.localeCompare(b, "ar")).map(n => `<option>${esc(n)}</option>`).join("") + `<option value="__other">اسمي غير مدرج في القائمة</option>`;
+const staffOpts = () => { const l = [...STAFF]; if (WHON() && !l.includes(WHON())) l.push(WHON()); return `<option value="">اختر اسمك...</option>` + l.sort((a,b) => a.localeCompare(b, "ar")).map(n => `<option${n === WHON() ? " selected" : ""}>${esc(n)}</option>`).join("") + `<option value="__other">اسمي غير مدرج في القائمة</option>`; };
 const replyForm = (id, who) => `<form class="rf" data-code="${esc(id)}" ${who ? `data-who="${esc(who)}"` : ""}>
   <div class="f"><label>أرسل المعلومات المطلوبة</label><textarea name="body" required maxlength="1500" placeholder="اكتب هنا ما طُلب منك..."></textarea></div>
   <div class="f"><label>رابط ملف (اختياري)</label><input name="link" type="url" placeholder="https://..."></div>

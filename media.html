@@ -2095,12 +2095,12 @@ async function doLogin() {
   } catch (e) { if (!(e instanceof Denied)) throw e; if (box) { box.textContent = e.message; box.hidden = false } }
 }
 async function pickStaff(id) {
-  try { ME = id; await reloadMine(); VIEW = 'home'; SEL = null; EDIT = null; FILTER = {}; NEWTYPE = null; FORMERR = ''; render(); window.scrollTo(0, 0); toast('مرحبًا ' + user(id).name) }
+  try { ME = id; await reloadMine(); try { sessionStorage.setItem('md_who', id); sessionStorage.setItem('md_who_name', user(id).name); sessionStorage.removeItem('md_who_skip') } catch (e) {} VIEW = 'home'; SEL = null; EDIT = null; FILTER = {}; NEWTYPE = null; FORMERR = ''; render(); window.scrollTo(0, 0); toast('مرحبًا ' + user(id).name) }
   catch (e) { ME = null; if (!(e instanceof Denied)) throw e; toast(e.message); render() }
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-pick]'); if (b) pickStaff(b.dataset.pick);
-  if (e.target.closest('[data-nocode]')) { setTok(''); needCode() }
+  if (e.target.closest('[data-nocode]')) { setTok(''); try { ['md_who', 'md_who_name', 'md_who_skip'].forEach(k => sessionStorage.removeItem(k)) } catch (e2) {} needCode() }
 });
 document.addEventListener('input', e => { if (e.target.id === 'pk-q') { const t = $('#pk-list'); if (t) t.innerHTML = pickRows(e.target.value.trim()) } });
 
@@ -2140,7 +2140,7 @@ async function enterMgr(role) {
 }
 async function bootAll() {
   if (mtok()) { try { const role = await mrpc('md_role'); if (role && RVROLE[role]) { await enterMgr(role); return } } catch (e) {} }
-  if (TOKEN) loadStaff().then(render).catch(() => TOKEN ? render() : needCode()); else needCode();
+  if (TOKEN) loadStaff().then(() => { let w = ''; try { w = sessionStorage.getItem('md_who') || '' } catch (e) {} return w && user(w) ? pickStaff(w) : render() }).catch(() => TOKEN ? render() : needCode()); else needCode();
 }
 function needCode() { try { sessionStorage.setItem('md_next', 'media.html') } catch (e) {} location.replace('index.html') }
 document.addEventListener('click', e => { if (ISMGR && e.target.closest('[data-logout]')) { e.stopImmediatePropagation(); e.preventDefault(); location.href = 'index.html' } }, true);
